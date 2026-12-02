@@ -849,6 +849,62 @@ function sleepFragmentationOverlayHtml(day) {
   return `<span class="sleep-fragmentation sleep-fragmentation--${level}" aria-hidden="true"></span>`;
 }
 
+// One calendar cell: future, no-data (after latest logged night), or flagged day.
+function buildCalendarDayCell(date, today, cutoff, flagMap) {
+  date.setHours(0, 0, 0, 0);
+  const base = {
+    date: date,
+    dateStr: formatDateShort(date),
+    day: date.getDate(),
+    insufficient: false,
+    qualitySeverity: 'none',
+    flagTypes: []
+  };
+  if (date.getTime() === today.getTime()) base.isToday = true;
+  if (date > today) return Object.assign(base, { isFuture: true });
+  if (date > cutoff) return Object.assign(base, { isNoData: true });
+  const flagData = flagMap.get(formatIsoDateFromLocalDate(date)) || { insufficient: false, qualitySeverity: 'none', types: [] };
+  return Object.assign(base, {
+    insufficient: flagData.insufficient,
+    forming: Boolean(flagData.forming),
+    qualitySeverity: flagData.qualitySeverity,
+    flagTypes: flagData.types
+  });
+}
+
+/** Dashboard rolling window: weeks before this week, this week, weeks after (max 2 fully blank future rows). */
+const CALENDAR_ROLLING_WEEKS_BEFORE = 2;
+const CALENDAR_ROLLING_WEEKS_AFTER = 2;
+
+// Dashboard rolling calendar: 5 Sun–Sat rows with this week in the middle.
+// Days outside the current month carry monthRel 'prev' / 'next'.
+// Title and flag counts cover the current month only.
+function generateRollingCalendarWindow(flagMap, latestDataDate) {
+  const today = getAppDate();
+  today.setHours(0, 0, 0, 0);
+  const cutoff = latestDataDate && latestDataDate < today ? latestDataDate : today;
+  const curYear = today.getFullYear();
+  const curMonth = today.getMonth();
+  const start = new Date(curYear, curMonth, today.getDate() - today.getDay() - 7 * CALENDAR_ROLLING_WEEKS_BEFORE);
+  const totalWeeks = CALENDAR_ROLLING_WEEKS_BEFORE + 1 + CALENDAR_ROLLING_WEEKS_AFTER;
+
+  const weeks = [];
+  for (let w = 0; w < totalWeeks; w++) {
+    const row = [];
+    for (let d = 0; d < 7; d++) {
+      const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + w * 7 + d);
+      const cell = buildCalendarDayCell(date, today, cutoff, flagMap);
+      const monthDelta = (date.getFullYear() - curYear) * 12 + (date.getMonth() - curMonth);
+      cell.monthRel = monthDelta < 0 ? 'prev' : monthDelta > 0 ? 'next' : 'current';
+      row.push(cell);
+    }
+    weeks.push(row);
+  }
+
+  const currentMonth = generateCalendarHeatmap(curYear, flagMap, latestDataDate)[curMonth];
+  return { name: currentMonth.name, index: curMonth, weeks: weeks, flagCounts: currentMonth.flagCounts };
+}
+
 // Generate calendar heatmap data
 // Returns array of months; each month has weeks (array of 7-cell rows, Sun-Sat aligned)
 function generateCalendarHeatmap(year, flagMap, latestDataDate) {
@@ -867,41 +923,7 @@ function generateCalendarHeatmap(year, flagMap, latestDataDate) {
     // Build flat list of day entries (1..daysInMonth), then chunk into weeks (7 cells per row)
     const flatDays = [];
     for (let day = 1; day <= daysInMonth; day++) {
-      const date = new Date(year, monthIndex, day);
-      date.setHours(0, 0, 0, 0);
-      if (date > today) {
-        flatDays.push({
-          isFuture: true,
-          date: date,
-          dateStr: formatDateShort(date),
-          day: day,
-          insufficient: false,
-          qualitySeverity: 'none',
-          flagTypes: []
-        });
-      } else if (date > cutoff) {
-        flatDays.push({
-          isNoData: true,
-          date: date,
-          dateStr: formatDateShort(date),
-          day: day,
-          insufficient: false,
-          qualitySeverity: 'none',
-          flagTypes: []
-        });
-      } else {
-        const dateStr = formatIsoDateFromLocalDate(date);
-        const flagData = flagMap.get(dateStr) || { insufficient: false, qualitySeverity: 'none', types: [] };
-        flatDays.push({
-          date: date,
-          dateStr: formatDateShort(date),
-          day: day,
-          insufficient: flagData.insufficient,
-          forming: Boolean(flagData.forming),
-          qualitySeverity: flagData.qualitySeverity,
-          flagTypes: flagData.types
-        });
-      }
+      flatDays.push(buildCalendarDayCell(new Date(year, monthIndex, day), today, cutoff, flagMap));
     }
 
     // Pad start so day 1 is in correct weekday column (Su=0, Sa=6)
@@ -1074,8 +1096,10 @@ function renderMonthBlock(month, large, options) {
               }
               const colorClass = getCalendarSquareColorClass(day);
               const tooltip = calendarSquareTooltip(day, { learningCopy: showLearningEmoji });
+              // Padding days from other months stay out of the flag filter (counts are current month only).
+              const outsideMonth = day.monthRel === 'prev' || day.monthRel === 'next';
               const typesAttr = interactive
-                ? ` data-flag-types="${escapeHtmlAttr(JSON.stringify(day.isFuture || day.isNoData ? [] : (day.flagTypes || [])))}"`
+                ? ` data-flag-types="${escapeHtmlAttr(JSON.stringify(day.isFuture || day.isNoData || outsideMonth ? [] : (day.flagTypes || [])))}"`
                 : '';
               const tipAttr = tooltip ? ` data-tooltip="${escapeHtmlAttr(tooltip)}" title="${escapeHtmlAttr(tooltip)}"` : '';
               const learningClass = showLearningEmoji && day.insufficient ? ' calendar-square--learning' : '';
@@ -1086,7 +1110,11 @@ function renderMonthBlock(month, large, options) {
                 ? '<span class="calendar-square-learning-emoji" aria-hidden="true">🌱</span><span class="visually-hidden">Learning</span>'
                 : `<span class="calendar-square-day">${day.day}</span>${formingMark}`;
               const inner = `<div class="calendar-square ${colorClass}${learningClass}"${typesAttr}${tipAttr}>${dayInner}</div>`;
-              return `<div class="calendar-day-slot">${inner}</div>`;
+              const slotClass =
+                (outsideMonth ? ` calendar-day-slot--${day.monthRel}-month` : '') +
+                (day.isToday ? ' calendar-day-slot--today' : '');
+              const todayAttr = day.isToday ? ' aria-current="date"' : '';
+              return `<div class="calendar-day-slot${slotClass}"${todayAttr}>${inner}</div>`;
             }).join('')}
           </div>
         </div>
@@ -1152,15 +1180,11 @@ function renderCalendarHeatmapHeader(options) {
   `;
 }
 
-// Dashboard inline: Sleep quality section title + current month calendar (no heatmap legend)
-function renderCalendarCurrentMonthOnlyBlock(year, flagMap, latestDataDate) {
-  const months = generateCalendarHeatmap(year, flagMap, latestDataDate);
-  const now = getAppDate();
-  const isCurrentYear = year === now.getFullYear();
-  const currentMonthIndex = isCurrentYear ? now.getMonth() : null;
-  const currentMonthBlock =
-    currentMonthIndex !== null ? renderMonthBlock(months[currentMonthIndex], true, { interactiveFlagFilters: true }) : '';
-  if (!currentMonthBlock) return '';
+// Dashboard inline: Sleep quality section title + rolling 5-week calendar (no heatmap legend).
+// Title and flag counts are the current month; padding days from adjacent months are faded.
+function renderCalendarCurrentMonthOnlyBlock(flagMap, latestDataDate) {
+  const windowMonth = generateRollingCalendarWindow(flagMap, latestDataDate);
+  const currentMonthBlock = renderMonthBlock(windowMonth, true, { interactiveFlagFilters: true });
   return `
     <div class="calendar-heatmap calendar-heatmap--inline calendar-heatmap--dashboard-month">
       <h2 class="dashboard-section-title"><a class="dashboard-section-title__link" href="${restoreMpaHref('tab.quality')}"><span class="dashboard-section-title__emoji" aria-hidden="true">📅</span> <span data-i18n="dashboard.sectionSleepQuality">Sleep quality</span></a></h2>
@@ -3659,8 +3683,7 @@ function renderDashboardContent(days) {
   const recentAverages = computeRecentAverages(days);
   const flagMap = buildFlagCountMap(days);
   const latestDataDate = getLatestDataDate(days);
-  const dashboardYear = getAppDate().getFullYear();
-  const calendarBlockOnly = renderCalendarCurrentMonthOnlyBlock(dashboardYear, flagMap, latestDataDate);
+  const calendarBlockOnly = renderCalendarCurrentMonthOnlyBlock(flagMap, latestDataDate);
 
   const recentNightsCount = Math.min(3, days.length);
   const recentNightsHtml = recentNightsCount > 0
