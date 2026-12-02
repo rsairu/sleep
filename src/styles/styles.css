@@ -1516,6 +1516,11 @@ body{
 
 .nav-header--remaining-wake {
   position: relative;
+  /* Match the main .container width (max-width 1200px, centered) so the header
+     panel and its mascot/menu line up with the content panel. */
+  max-width: 1200px;
+  margin-inline: auto;
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
@@ -3139,6 +3144,54 @@ html.restore-phase-wallpaper .nav-header-twinkle-layer {
 
 .calendar-heatmap--inline {
   margin: 0;
+}
+
+/* Dashboard rolling calendar: padding days from adjacent months are faded.
+   Opacity lives on the slot so it stacks with the flag-filter dimming on the square. */
+.calendar-day-slot {
+  position: relative;
+}
+
+.calendar-day-slot--prev-month {
+  opacity: 0.45;
+  filter: saturate(0.55);
+}
+
+.calendar-day-slot--next-month {
+  opacity: 0.35;
+  filter: saturate(0);
+}
+
+/* Today: ring around the cell, with a halo that pulses like the remaining-wake bar tip
+   (same 2.5s ease-in-out rhythm as nav-rw-tip-pulse). The ring lives on the slot's ::before
+   so it doesn't collide with the square's tooltip pseudo-elements or filter-match shadow. */
+.calendar-month-block--large .calendar-day-slot--today::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--text) 80%, transparent);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--text) 16%, transparent);
+  pointer-events: none;
+  animation: calendar-today-ring-pulse 2.5s ease-in-out infinite;
+}
+
+@keyframes calendar-today-ring-pulse {
+  0%, 100% {
+    opacity: 0.75;
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--text) 16%, transparent);
+  }
+  50% {
+    opacity: 1;
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--text) 24%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calendar-month-block--large .calendar-day-slot--today::before {
+    animation: none;
+    opacity: 1;
+  }
 }
 
 .dashboard-projection-title-row {
