@@ -774,6 +774,25 @@ async function runTests() {
 
   expectEqual(SA.wakeLagMinutes, undefined, 'legacy StatsAggregates.wakeLagMinutes removed');
 
+  // Sleep per night: row date is the wake day, so 2026-01-05 (Mon) is Sunday night.
+  expectEqual(SA.nightOfWeekIndex({ date: '2026-01-05' }), 0, 'Monday wake key → Sunday night');
+  expectEqual(SA.nightOfWeekIndex({ date: '2026-01-04' }), 6, 'Sunday wake key → Saturday night');
+  expectEqual(
+    SA.nightSleepMinutes({ sleepStart: '23:30', sleepEnd: '07:00', nap: { start: '14:00', end: '15:00' } }),
+    450,
+    'night sleep excludes the wake-day nap'
+  );
+  const byNight = SA.averageNightSleepByNightOfWeek([
+    { date: '2026-01-05', sleepStart: '23:00', sleepEnd: '07:00' },
+    { date: '2026-01-12', sleepStart: '00:00', sleepEnd: '07:00' },
+    { date: '2026-01-07', sleepStart: '01:00', sleepEnd: '07:30' }
+  ]);
+  expectEqual(byNight.length, 7, 'sleep per night: 7 nights');
+  expectEqual(byNight[0].avgMinutes, 450, 'Sunday night: (480 + 420) / 2');
+  expectEqual(byNight[0].count, 2, 'Sunday night: 2 nights');
+  expectEqual(byNight[2].avgMinutes, 390, 'Tuesday night (Wed wake): 6h30');
+  expectEqual(byNight[1].avgMinutes, null, 'Monday night: no data → null');
+
   // Stats page column extras: Σ sleep lag (all nights), Σ wake lag (alarm nights, signed, net), % natural.
   const exFixture = [
     { date: '2026-11-20', bed: '00:20', sleepStart: '00:39', sleepEnd: '09:33', alarm: ['09:42'], bathroom: [], WASO: 0 },

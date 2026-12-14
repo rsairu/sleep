@@ -8034,6 +8034,208 @@ body.page-stats .stats-page-shell .container {
   background: var(--flag-insufficient);
 }
 
+/* ----- Shared SVG chart bits (Stats "Sleep per night", Quality "Flag totals") ----- */
+.stats-chart-panel {
+  margin-top: var(--space-5);
+}
+
+.stats-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.stats-chart-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.stats-chart-caption {
+  margin: var(--space-1) 0 var(--space-3);
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.stats-chart-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+.stats-chart-avg-swatch {
+  width: 18px;
+  border-top: 2px dashed var(--text);
+  opacity: 0.6;
+}
+
+.stats-chart-scroll {
+  overflow-x: auto;
+}
+
+.stats-chart-svg {
+  display: block;
+  width: 100%;
+  min-width: 520px;
+  height: auto;
+}
+
+.stats-chart-grid {
+  stroke: var(--grid);
+  stroke-width: 1;
+}
+
+.stats-chart-axis {
+  stroke: var(--tick-line);
+  stroke-width: 1;
+}
+
+.stats-chart-axis-label {
+  fill: var(--text);
+  opacity: 0.7;
+  font-size: 12px;
+}
+
+.stats-chart-axis-label--sub {
+  opacity: 0.5;
+  font-size: 11px;
+}
+
+.stats-chart-value {
+  fill: var(--text);
+  /* Halo in the panel color so the dashed average line never runs through the label. */
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-chart-value--empty {
+  opacity: 0.4;
+  font-weight: 400;
+}
+
+.stats-chart-bar--sleep {
+  fill: var(--color-sleep);
+}
+
+.stats-chart-bar-group:hover .stats-chart-bar {
+  opacity: 0.85;
+}
+
+.stats-chart-avg-line {
+  stroke: var(--text);
+  stroke-opacity: 0.55;
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+/* Quality page top: title + legends (left), Flag totals chart (right). */
+.quality-page-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+  margin-bottom: var(--space-5);
+}
+
+.quality-page-top .calendar-heatmap-header {
+  margin-bottom: 0;
+}
+
+@media (max-width: 900px) {
+  .quality-page-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.quality-flag-chart .stats-chart-svg {
+  min-width: 0;
+}
+
+.quality-flag-chart {
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  background: var(--panel);
+  border-radius: var(--panel-radius);
+  border: 1px solid var(--panel-border-color);
+  box-shadow: var(--panel-shadow);
+}
+
+.quality-flag-chart__hit {
+  fill: transparent;
+}
+
+.quality-flag-chart__bar:hover .quality-flag-chart__hit {
+  fill: var(--hover-bg);
+}
+
+.quality-flag-chart__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  font-size: 13px;
+}
+
+.quality-flag-chart__legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quality-flag-chart__swatch {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 3px;
+}
+
+.quality-flag-chart__legend-count {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.quality-flag-chart__legend-pct {
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+}
+
+.quality-flag-chart__donut-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.quality-flag-chart__donut-wrap .quality-flag-chart__legend {
+  flex-direction: column;
+  margin: 0;
+}
+
+.quality-flag-chart__donut {
+  width: 200px;
+  height: 200px;
+}
+
+.quality-flag-chart__donut circle[stroke-dasharray]:hover {
+  opacity: 0.85;
+}
+
+.quality-flag-chart__donut-total {
+  fill: var(--text);
+  font-size: 28px;
+  font-weight: 600;
+}
+
 /* For first week row of first month, show tooltip below so it's not cut off */
 .calendar-month-block:first-child .calendar-month-row:first-of-type .calendar-square[data-tooltip]::after {
   bottom: auto;

@@ -96,7 +96,56 @@
     return absClockDiffMinutes(f, w);
   }
 
+  /** Night labels, index 0 = Sunday night (the sleep that ends on a Monday wake-day key). */
+  const NIGHT_OF_WEEK_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+  /**
+   * Night-of-week for a row: the row's date is the wake day, so the night is the day before.
+   * @returns {number|null} 0 = Sunday night … 6 = Saturday night
+   */
+  function nightOfWeekIndex(day) {
+    const d = root.parseSleepDateToLocalDate(day.date);
+    if (Number.isNaN(d.getTime())) return null;
+    return (d.getDay() + 6) % 7;
+  }
+
+  /** Night sleep only (sleep start → wake). The row's nap is on the wake day, not that night. */
+  function nightSleepMinutes(day) {
+    const ss = root.timeToMinutes(day.sleepStart);
+    const se = root.timeToMinutes(day.sleepEnd);
+    if (!Number.isFinite(ss) || !Number.isFinite(se)) return null;
+    return root.durationMinutes(ss, se);
+  }
+
+  /**
+   * Equal-weight average night sleep per night of the week (Sunday night first).
+   * @returns {Array<{ index: number, name: string, avgMinutes: number|null, count: number }>}
+   */
+  function averageNightSleepByNightOfWeek(days) {
+    const sums = [0, 0, 0, 0, 0, 0, 0];
+    const counts = [0, 0, 0, 0, 0, 0, 0];
+    const list = days || [];
+    for (let i = 0; i < list.length; i++) {
+      const idx = nightOfWeekIndex(list[i]);
+      const m = nightSleepMinutes(list[i]);
+      if (idx === null || m === null) continue;
+      sums[idx] += m;
+      counts[idx]++;
+    }
+    return NIGHT_OF_WEEK_NAMES.map(function (name, idx) {
+      return {
+        index: idx,
+        name: name,
+        avgMinutes: counts[idx] ? Math.round(sums[idx] / counts[idx]) : null,
+        count: counts[idx]
+      };
+    });
+  }
+
   root.StatsAggregates = {
+    nightOfWeekIndex: nightOfWeekIndex,
+    nightSleepMinutes: nightSleepMinutes,
+    averageNightSleepByNightOfWeek: averageNightSleepByNightOfWeek,
     isScheduledDay: isScheduledDay,
     filterDaysByPeriod: filterDaysByPeriod,
     splitAllWorkFree: splitAllWorkFree,

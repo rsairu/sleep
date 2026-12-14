@@ -499,6 +499,119 @@ function escapeHtml(s) {
     .replace(/"/g, '&quot;');
 }
 
+/**
+ * "Sleep per night" bar chart: average night sleep for each night of the week in the period.
+ * A row's date is the wake day, so a Monday row is Sunday night. Naps are left out (they fall on the wake day).
+ */
+function renderSleepPerNightChart(periodDays) {
+  const nights = StatsAggregates.averageNightSleepByNightOfWeek(periodDays);
+  const withData = nights.filter(function (n) {
+    return n.avgMinutes !== null;
+  });
+  if (!withData.length) return '';
+
+  let totalSum = 0;
+  let totalCount = 0;
+  withData.forEach(function (n) {
+    totalSum += n.avgMinutes * n.count;
+    totalCount += n.count;
+  });
+  const overallAvg = totalCount ? Math.round(totalSum / totalCount) : null;
+
+  const W = 720;
+  const H = 280;
+  const padL = 44;
+  const padR = 12;
+  const padT = 28;
+  const padB = 48;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const maxVal = Math.max.apply(
+    null,
+    withData.map(function (n) {
+      return n.avgMinutes;
+    })
+  );
+  const yMaxHours = Math.max(1, Math.ceil(maxVal / 60));
+  const yMax = yMaxHours * 60;
+  const yStepHours = yMaxHours > 8 ? 2 : 1;
+  const slot = plotW / 7;
+  const barW = Math.min(56, slot * 0.6);
+  function y(v) {
+    return padT + plotH - (v / yMax) * plotH;
+  }
+
+  const parts = [];
+  for (let h = 0; h <= yMaxHours; h += yStepHours) {
+    const gy = y(h * 60);
+    parts.push(
+      '<line class="stats-chart-grid" x1="' + padL + '" x2="' + (W - padR) + '" y1="' + gy + '" y2="' + gy + '"/>' +
+        '<text class="stats-chart-axis-label" x="' + (padL - 8) + '" y="' + (gy + 4) + '" text-anchor="end">' + h + 'h</text>'
+    );
+  }
+
+  // Average line first so bars and their value labels paint over it.
+  if (overallAvg !== null) {
+    const ay = y(overallAvg);
+    parts.push(
+      '<line class="stats-chart-avg-line" x1="' + padL + '" x2="' + (W - padR) + '" y1="' + ay + '" y2="' + ay + '"/>'
+    );
+  }
+
+  nights.forEach(function (n, i) {
+    const cx = padL + slot * i + slot / 2;
+    parts.push(
+      '<text class="stats-chart-axis-label" x="' + cx + '" y="' + (H - padB + 18) + '" text-anchor="middle">' +
+        escapeHtml(n.name) +
+        '</text>' +
+        '<text class="stats-chart-axis-label stats-chart-axis-label--sub" x="' + cx + '" y="' + (H - padB + 33) + '" text-anchor="middle">night</text>'
+    );
+    if (n.avgMinutes === null) {
+      parts.push(
+        '<text class="stats-chart-value stats-chart-value--empty" x="' + cx + '" y="' + (padT + plotH - 6) + '" text-anchor="middle">—</text>'
+      );
+      return;
+    }
+    const top = y(n.avgMinutes);
+    const tip =
+      n.name + ' night: ' + formatDuration(n.avgMinutes) + ' (' + n.count + (n.count === 1 ? ' night' : ' nights') + ')';
+    parts.push(
+      '<g class="stats-chart-bar-group"><title>' + escapeHtml(tip) + '</title>' +
+        '<rect class="stats-chart-bar stats-chart-bar--sleep" x="' + (cx - barW / 2) + '" y="' + top + '" width="' + barW +
+        '" height="' + (padT + plotH - top) + '" rx="4"/>' +
+        '<text class="stats-chart-value" x="' + cx + '" y="' + (top - 7) + '" text-anchor="middle">' +
+        escapeHtml(formatDuration(n.avgMinutes)) +
+        '</text></g>'
+    );
+  });
+
+  parts.push(
+    '<line class="stats-chart-axis" x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '"/>'
+  );
+
+  const avgNote =
+    overallAvg !== null
+      ? '<span class="stats-chart-note"><span class="stats-chart-avg-swatch" aria-hidden="true"></span> average ' +
+        escapeHtml(formatDuration(overallAvg)) +
+        '</span>'
+      : '';
+
+  return (
+    '<section class="stats-matrix-panel stats-chart-panel" aria-labelledby="stats-sleep-per-night-title">' +
+    '<div class="stats-chart-head">' +
+    '<h2 id="stats-sleep-per-night-title" class="stats-chart-title">' +
+    statsKeyword('sleep', 'Sleep') +
+    ' per night</h2>' +
+    avgNote +
+    '</div>' +
+    '<p class="stats-chart-caption">Average for each night of the week in this period. 🥱 Naps not included.</p>' +
+    '<div class="stats-chart-scroll"><svg class="stats-chart-svg" viewBox="0 0 ' + W + ' ' + H +
+    '" role="img" aria-label="Average sleep for each night of the week">' +
+    parts.join('') +
+    '</svg></div></section>'
+  );
+}
+
 function renderPeriodScopeBar() {
   const el = document.getElementById('stats-period-scope');
   if (!el) return;
@@ -532,7 +645,7 @@ function renderStatsPage(allDays) {
     return;
   }
 
-  container.innerHTML = renderStatsMatrix(periodDays);
+  container.innerHTML = renderStatsMatrix(periodDays) + renderSleepPerNightChart(periodDays);
 }
 
 // Lifecycle (SPA prep): mount / unmount on #stats-page-root — see docs/lifecycle-contract.md

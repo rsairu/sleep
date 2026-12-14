@@ -45,6 +45,7 @@ Clock times wrap at midnight, so you can't average them directly: averaging 23:3
 | **Sleep lag** | `durationMinutes(bed, sleepStart)`: bed → asleep, wraps midnight | `sleepLagMin` |
 | **Wake lag (snooze)** | Signed: earliest alarm → wake, measured as minutes after sleep start. `null` with no alarm. Natural wake ⇔ no alarm or lag < 0. | `wakeLagMin` / `classifyWake`. See [wake-and-lags.md](wake-and-lags.md) |
 | **WASO level** | episodes: 1 → mild, 2 → moderate, 3+ → severe, 0 / missing → none | `normalizeFragmentationLevel` |
+| **Night sleep** | `durationMinutes(sleepStart, sleepEnd)`, no nap: the row's nap falls on the wake day, not that night | `StatsAggregates.nightSleepMinutes` |
 | **Mid-sleep** | `(sleepStart + sleepEnd′) / 2 mod 1440`, where `sleepEnd′ = sleepEnd + 1440` if it's before sleep start | `perNightMidSleepClockMinutes` |
 
 ---
@@ -96,6 +97,7 @@ Why weighted: last night's influence (~15%) matches a flat 7-night mean (1/7 ≈
 | Dashboard **Recent stats** | equal weight | 7 calendar days vs the 7 before |
 | Timeline week summaries | equal weight | the calendar week |
 | Stats page | equal weight (own implementation, see Clock axis) | the selected period |
+| Stats page **Sleep per night** chart | equal-weight mean of night sleep, grouped by night of week (`averageNightSleepByNightOfWeek`) | the selected period |
 
 Learning stages (🌱 1–6 entries, 🌿 7–13, established 14+) gate guidance and flags. See [recent-average.md](recent-average.md) § Learning stages.
 
@@ -167,6 +169,10 @@ Relative and absolute severities combine with `maxSeverity`, the **worse of the 
 **Direction choices.** Following the non-punitive rule, the flags only fire in the direction that usually costs sleep: falling asleep earlier and sleeping longer never flag. Wake flags both ways because an unusually early wake also breaks the rhythm.
 
 **Calendar heatmap** cell color = the worst severity among 😴, ⌛ and 👁️ (`computeWorstQualitySeverity`). 🌅 appears in the tooltip only.
+
+**Quality page Flag totals** chart counts nights by that same worst severity (rested = none), bucketed by the row's month (`quality.js` `buildQualityFlagChartModel`). Learning (🌱) nights are left out. Modes: stacked counts per month, 100% share per month, or an all-time donut.
+
+**Night of week.** A row's date is the wake day ([wake-day-key.md](wake-day-key.md)), so the Sleep per night chart labels it by the day before: a Monday row is Sunday night (`StatsAggregates.nightOfWeekIndex`, 0 = Sunday night).
 
 ---
 
@@ -263,4 +269,4 @@ If you change one, update this doc and the matching block in `tests/math-tests.j
 
 ## Tests
 
-`tests/math-tests.js` (`npm run test:math`) has blocks for the clock axis, averages (fixed and recent, `avgBed`, `exact`), deviation baselines and flags, Recent stats (windows, directions, floor, display rounding, insufficient and all-natural states), wake and lags, and social lag. Expected values come from the formulas above, worked out independently of the code.
+`tests/math-tests.js` (`npm run test:math`) has blocks for the clock axis, averages (fixed and recent, `avgBed`, `exact`), deviation baselines and flags, Recent stats (windows, directions, floor, display rounding, insufficient and all-natural states), wake and lags, social lag, and sleep per night (night of week, night sleep). Expected values come from the formulas above, worked out independently of the code.
