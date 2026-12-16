@@ -6069,45 +6069,35 @@ html.restore-phase-wallpaper .nav-header-twinkle-layer {
   color: inherit;
 }
 
-/* Dashboard → Recent stats (this week vs the week before). Pill colors = quality ramp (docs/math.md § Recent stats). */
-.dashboard-recent-stats-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  column-gap: var(--space-4);
-}
-
-.dashboard-recent-stats-caption {
-  margin: 0 0 var(--space-3) 0;
-  font-size: 0.8rem;
-  opacity: 0.65;
-}
-
-.dashboard-recent-stats-caption__part {
-  white-space: nowrap;
-}
-
+/* Dashboard → stability rows under each Recent chart (this week vs the week before; docs/math.md § Recent stats).
+   One borderless line per metric: emoji + label left, word + pulse right. Colors = quality ramp. */
 .dashboard-recent-stats {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  margin-bottom: var(--space-5);
-}
-
-.dashboard-recent-stats__grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-3);
+  margin-top: var(--space-2);
 }
 
 .recent-stat {
-  background: var(--panel);
-  border-radius: var(--panel-radius);
-  border: 1px solid var(--panel-border-color);
-  box-shadow: var(--panel-shadow);
-  padding: var(--space-3) var(--space-4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
   min-width: 0;
+  min-height: 30px;
+  padding: 2px var(--space-2);
+  margin: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.recent-stat:hover {
+  background: var(--hover-bg);
 }
 
 .recent-stat__label {
@@ -6115,37 +6105,111 @@ html.restore-phase-wallpaper .nav-header-twinkle-layer {
   align-items: center;
   gap: 6px;
   font-size: 0.85rem;
-  opacity: 0.8;
+  opacity: 0.85;
+  min-width: 0;
 }
 
-.recent-stat__chip {
-  width: 4px;
-  height: 0.95em;
-  border-radius: 2px;
+.recent-stat__emoji {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.recent-stat__view {
+  display: flex;
+  justify-content: flex-end;
   flex-shrink: 0;
 }
 
-.recent-stat--bed .recent-stat__chip,
-.recent-stat--sleepLag .recent-stat__chip {
-  background: var(--color-bed);
+/* Only one view shows at a time; both are rendered so the switch needs no re-render. */
+.dashboard-recent-stats[data-view='status'] .recent-stat__view--details,
+.dashboard-recent-stats[data-view='details'] .recent-stat__view--status {
+  display: none;
 }
 
-.recent-stat--asleep .recent-stat__chip,
-.recent-stat--totalSleep .recent-stat__chip {
-  background: var(--color-sleep);
+.recent-stat__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+  --recent-stat-tone: color-mix(in srgb, var(--text) 45%, transparent);
+  --recent-stat-beat: 3.2s;
 }
 
-.recent-stat--wake .recent-stat__chip,
-.recent-stat--wakeLag .recent-stat__chip {
-  background: var(--color-up);
+.recent-stat__status--slight {
+  --recent-stat-tone: var(--quality-slight);
+  --recent-stat-beat: 2.2s;
 }
 
-.recent-stat__value {
-  font-size: 1.5rem;
+.recent-stat__status--moderate {
+  --recent-stat-tone: var(--quality-moderate);
+  --recent-stat-beat: 1.5s;
+}
+
+.recent-stat__status--severe {
+  --recent-stat-tone: var(--quality-severe);
+  --recent-stat-beat: 0.95s;
+}
+
+.recent-stat__pulse {
+  width: 48px;
+  height: 16px;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.recent-stat__pulse path {
+  fill: none;
+  stroke: var(--recent-stat-tone);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 100;
+  animation: recent-stat-pulse var(--recent-stat-beat) linear infinite;
+}
+
+/* Monitor-style sweep: draw the trace, hold, fade, redraw. */
+@keyframes recent-stat-pulse {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 1;
+  }
+  60% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recent-stat__pulse path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
+.recent-stat__word {
+  font-size: 0.85rem;
   font-weight: 600;
-  margin: 2px 0 6px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  color: var(--recent-stat-tone);
+}
+
+/* Yellow alone is too light as text on the day theme; pull it toward the text color. */
+.recent-stat__status--slight .recent-stat__word {
+  color: color-mix(in srgb, var(--quality-slight) 70%, var(--text));
+}
+
+.recent-stat__status--stable .recent-stat__word,
+.recent-stat__status--shifted .recent-stat__word {
+  color: var(--text);
+  opacity: 0.85;
+}
+
+.recent-stat__reason {
+  font-size: 0.8rem;
+  opacity: 0.55;
 }
 
 .recent-stat__pill {
@@ -6178,20 +6242,16 @@ html.restore-phase-wallpaper .nav-header-twinkle-layer {
   color: rgba(255, 255, 255, 0.96);
 }
 
-.recent-stat__note {
-  margin-top: 6px;
-  font-size: 0.75rem;
-  opacity: 0.6;
+/* Dashboard: section headings removed; the month name and each day's date link to their pages. */
+.calendar-month-name__link,
+.day-date__link {
+  color: inherit;
+  text-decoration: none;
 }
 
-@media (max-width: 900px) {
-  .dashboard-recent-stats__grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .recent-stat__value {
-    font-size: 1.25rem;
-  }
+.calendar-month-name__link:hover,
+.day-date__link:hover {
+  text-decoration: underline;
 }
 
 h1,
