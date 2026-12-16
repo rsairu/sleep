@@ -1174,6 +1174,9 @@ function mountDashboard(root, _ctx) {
   if (typeof window.__restoreBindCalendarHeatmapFlagFilters === 'function') {
     window.__restoreBindCalendarHeatmapFlagFilters(root, dashboardCalendarFlagAbort.signal);
   }
+  if (typeof bindDashboardRecentStatsViewToggle === 'function') {
+    bindDashboardRecentStatsViewToggle(root, dashboardCalendarFlagAbort.signal);
+  }
   const store = window.__restoreSleepDataStore;
   if (store && typeof store.subscribe === 'function') {
     dashboardStoreUnsubscribe = store.subscribe((snapshot) => {

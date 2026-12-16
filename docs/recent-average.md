@@ -33,7 +33,7 @@ User-facing copy: About → *While Restore learns your rhythm* (`about.tonightLe
 
 ## Fixed lists
 
-`averageSleepNights(nights)` with no weights is an **equal-weight** mean. Week summaries (timeline), lifetime stats, and the dashboard **Recent stats** section (this week vs the week before) use it this way; only `computeRecentAverages` applies recency weights. Which average each surface uses: [math.md](math.md) § Which average applies where.
+`averageSleepNights(nights)` with no weights is an **equal-weight** mean. Week summaries (timeline), lifetime stats, and the dashboard **Recent stats** stability rows (this week vs the week before) use it this way; only `computeRecentAverages` applies recency weights. Which average each surface uses: [math.md](math.md) § Which average applies where.
 
 ## Per-night baselines
 

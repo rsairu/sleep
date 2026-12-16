@@ -669,6 +669,11 @@ async function runTests() {
   // −60m: 0.75·60/480 + 0.25·60/1440 = 9.375% + 1.042% = 10.42% → moderate
   expectEqual(rs2.metrics.wake.severity, 'moderate', 'recent stats: wake 1h earlier (10.42%) → moderate');
   expectEqual(rs2.metrics.totalSleep.severity, null, 'recent stats: unchanged total sleep neutral');
+  // Uncolored direction past the slight threshold → neutral "Shifted"; small or counted changes are not shifted.
+  expectEqual(rs2.metrics.bed.shifted, true, 'recent stats: bed 1h earlier → shifted');
+  expectEqual(rs2.metrics.wake.shifted, false, 'recent stats: wake counts both ways → never shifted');
+  expectEqual(rs1.metrics.bed.shifted, false, 'recent stats: later bed is colored, not shifted');
+  expectEqual(rs1.metrics.sleepLag.shifted, false, 'recent stats: tiny change not shifted');
   // Under-6h floor on this week's average applies even with no change; all-natural week has no snooze average.
   const rsShortPrev = rsWeek(rsPrevDates, '23:10', '23:30', '05:00', ['05:00']);
   const rs3 = u.computeRecentStatsComparison(rsWeek(rsCurDates, '23:10', '23:30', '05:00').concat(rsShortPrev));
@@ -677,6 +682,13 @@ async function runTests() {
   expectEqual(rs3.metrics.totalSleep.severity, 'slight', 'recent stats: floor colors an unchanged average');
   expectEqual(rs3.metrics.wakeLag.status, 'noAlarmCurrent', 'recent stats: all natural wakes this week');
   expectEqual(rs3.metrics.wakeLag.current, null, 'recent stats: no snooze average this week');
+  // Recent stats floor = the nightly ⌛ floor (< 6h / < 5h / < 4h), applied to this week's average.
+  const rsFloor = (sleepEnd) => u.computeRecentStatsComparison(rsWeek(rsCurDates, '23:10', '23:30', sleepEnd).concat(rsWeek(rsPrevDates, '23:10', '23:30', sleepEnd))).metrics.totalSleep.absoluteSeverity;
+  expectEqual(rsFloor('05:30'), null, 'recent stats floor: exactly 6h → none');
+  expectEqual(rsFloor('05:20'), 'slight', 'recent stats floor: 5h50 → slight');
+  expectEqual(rsFloor('04:30'), 'slight', 'recent stats floor: exactly 5h → slight');
+  expectEqual(rsFloor('04:20'), 'moderate', 'recent stats floor: 4h50 → moderate');
+  expectEqual(rsFloor('03:20'), 'severe', 'recent stats floor: 3h50 → severe');
   // Fewer than 4 nights in a window → not compared (fixture: 7 nights this week, 3 the week before).
   const rs4 = u.computeRecentStatsComparison(avgFixture);
   expectEqual(`${rs4.currentCount}/${rs4.previousCount}`, '7/3', 'recent stats: fixture windows 7/3');

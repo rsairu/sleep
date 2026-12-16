@@ -149,7 +149,7 @@ function maxSeverity(a, b) {
   return SEVERITY_RANK[a] >= SEVERITY_RANK[b] ? a : b;
 }
 
-/** Total sleep minutes (including nap): absolute short-sleep tiers; null if ≥ 6h. */
+/** Total sleep minutes (including nap): absolute short-sleep tiers; null if ≥ 6h. Nightly flags and Recent stats share it. */
 function severityFromAbsoluteTotalSleepMinutes(totalMinutes) {
   if (totalMinutes >= ABS_DURATION_SLIGHT_LT_MIN) return null;
   if (totalMinutes < ABS_DURATION_SEVERE_LT_MIN) return 'severe';
@@ -285,7 +285,7 @@ function daysInSleepKeyRange(days, startKey, endKey) {
  *   metrics: Object<string, {
  *     id: string, kind: string, current: number|null, previous: number|null,
  *     delta: number|null, percent: number|null, severity: 'slight'|'moderate'|'severe'|null,
- *     absoluteSeverity: 'slight'|'moderate'|'severe'|null,
+ *     absoluteSeverity: 'slight'|'moderate'|'severe'|null, shifted: boolean,
  *     status: 'ok'|'insufficient'|'noAlarmCurrent'|'noAlarmPrevious'
  *   }>
  * }}
@@ -331,6 +331,7 @@ function computeRecentStatsComparison(days, options) {
       percent: null,
       severity: null,
       absoluteSeverity: null,
+      shifted: false,
       status: 'ok'
     };
     if (cur && curExact != null) {
@@ -362,6 +363,8 @@ function computeRecentStatsComparison(days, options) {
         (m.flagWhen === 'less' && delta < 0);
       const relative = counts ? severityFromBlendedPercent(percent) : null;
       out.severity = maxSeverity(relative, out.absoluteSeverity);
+      // A change in the uncolored direction that would otherwise reach slight: shown as a neutral "Shifted".
+      out.shifted = !counts && severityFromBlendedPercent(percent) != null;
     }
     metrics[m.id] = out;
   });
@@ -603,9 +606,11 @@ function bedToSleepStatSuffixHtml(sleepLagMinutes) {
 }
 
 // Render a single day
-// options: { showTicks } - when true (e.g. on dashboard), bar shows time tick labels
+// options: { showTicks, dateHref } - showTicks: bar shows time tick labels (dashboard);
+// dateHref: the date label links there (dashboard → Timeline page)
 function renderDay(day, days, dayIndex, options) {
   const showTicks = options && options.showTicks;
+  const dateHref = options && options.dateHref;
   const sleepStart = timeToMinutes(day.sleepStart);
   const sleepEnd = timeToMinutes(day.sleepEnd);
   const sleepDuration = calculateTotalSleep(day);
@@ -667,7 +672,7 @@ function renderDay(day, days, dayIndex, options) {
     <div class="day ${dayClasses.join(' ')}">
       <div class="day-content">
         <div class="day-row day-row--data">
-          <div class="day-date">${formatSleepDateMonthDay(day.date)} ${dayOfWeek}${isHolidayDay ? ' 🏝️' : ''}</div>
+          <div class="day-date">${dateHref ? `<a class="day-date__link" href="${escapeHtmlAttr(dateHref)}">` : ''}${formatSleepDateMonthDay(day.date)} ${dayOfWeek}${isHolidayDay ? ' 🏝️' : ''}${dateHref ? '</a>' : ''}</div>
           ${dayFlagsRow}
           <div class="day-metrics">
             <div class="day-metrics-phases day-stats">
@@ -1079,7 +1084,10 @@ function renderMonthBlock(month, large, options) {
         .join('');
   const weekdayLabels = ['Su', 'M', 'T', 'W', 'R', 'F', 'Sa'].map(w => `<div class="calendar-weekday-label">${w}</div>`).join('');
   const blockClass = 'calendar-month-block' + (large ? ' calendar-month-block--large' : '');
-  const monthTitleHtml = `<div class="calendar-month-name">${month.name}</div>`;
+  const monthHref = options && options.monthHref;
+  const monthTitleHtml = monthHref
+    ? `<div class="calendar-month-name"><a class="calendar-month-name__link" href="${escapeHtmlAttr(monthHref)}"><span class="calendar-month-name__emoji" aria-hidden="true">📅</span> ${month.name}</a></div>`
+    : `<div class="calendar-month-name">${month.name}</div>`;
   return `
     <div class="${blockClass}">
       <div class="calendar-month-header">
@@ -1180,14 +1188,16 @@ function renderCalendarHeatmapHeader(options) {
   `;
 }
 
-// Dashboard inline: Sleep quality section title + rolling 5-week calendar (no heatmap legend).
+// Dashboard inline: rolling 5-week calendar (no heading or legend); the month name links to the Quality page.
 // Title and flag counts are the current month; padding days from adjacent months are faded.
 function renderCalendarCurrentMonthOnlyBlock(flagMap, latestDataDate) {
   const windowMonth = generateRollingCalendarWindow(flagMap, latestDataDate);
-  const currentMonthBlock = renderMonthBlock(windowMonth, true, { interactiveFlagFilters: true });
+  const currentMonthBlock = renderMonthBlock(windowMonth, true, {
+    interactiveFlagFilters: true,
+    monthHref: restoreMpaHref('tab.quality')
+  });
   return `
     <div class="calendar-heatmap calendar-heatmap--inline calendar-heatmap--dashboard-month">
-      <h2 class="dashboard-section-title"><a class="dashboard-section-title__link" href="${restoreMpaHref('tab.quality')}"><span class="dashboard-section-title__emoji" aria-hidden="true">📅</span> <span data-i18n="dashboard.sectionSleepQuality">Sleep quality</span></a></h2>
       <div class="calendar-current-month-row">${currentMonthBlock}</div>
     </div>
   `;
@@ -3561,12 +3571,12 @@ function recentStatsT(key, fallback, vars) {
 }
 
 const RECENT_STATS_LABELS = {
-  bed: { key: 'dashboard.recentStats.bed', en: 'Bed' },
-  asleep: { key: 'dashboard.recentStats.asleep', en: 'Asleep' },
-  wake: { key: 'dashboard.recentStats.wake', en: 'Wake' },
-  totalSleep: { key: 'dashboard.recentStats.totalSleep', en: 'Total sleep' },
-  sleepLag: { key: 'dashboard.recentStats.sleepLag', en: 'Sleep lag' },
-  wakeLag: { key: 'dashboard.recentStats.wakeLag', en: 'Snooze' }
+  bed: { key: 'dashboard.recentStats.bed', en: 'Bed', emoji: '🛏️' },
+  asleep: { key: 'dashboard.recentStats.asleep', en: 'Asleep', emoji: '😴' },
+  wake: { key: 'dashboard.recentStats.wake', en: 'Wake', emoji: '🌅' },
+  totalSleep: { key: 'dashboard.recentStats.totalSleep', en: 'Total sleep', emoji: '💤' },
+  sleepLag: { key: 'dashboard.recentStats.sleepLag', en: 'Sleep lag', emoji: '🛌' },
+  wakeLag: { key: 'dashboard.recentStats.wakeLag', en: 'Snooze', emoji: '⏰' }
 };
 
 /** Direction words per metric kind: [increase, decrease]. */
@@ -3579,13 +3589,79 @@ const RECENT_STATS_DIRECTION_WORDS = {
   wakeLag: ['longer', 'shorter']
 };
 
-function formatRecentStatValue(metric, value) {
-  if (value == null) return '—';
-  if (metric.kind === 'clock') return formatTime(value);
-  if (metric.kind === 'signedDuration' && value < 0) return '−' + formatDuration(-value);
-  return formatDuration(value);
+/** Status view word per tone (docs/math.md § Recent stats → Display). */
+const RECENT_STATS_STATUS_WORDS = {
+  stable: { key: 'dashboard.recentStats.status.stable', en: 'Stable' },
+  shifted: { key: 'dashboard.recentStats.status.shifted', en: 'Shifted' },
+  slight: { key: 'dashboard.recentStats.status.slight', en: 'Slightly off' },
+  moderate: { key: 'dashboard.recentStats.status.moderate', en: 'Unstable' },
+  severe: { key: 'dashboard.recentStats.status.severe', en: 'Very unstable' }
+};
+
+/**
+ * Pulse line per tone (viewBox 0 0 48 16, baseline y = 8). Calm → one small beat; worse → more, taller beats.
+ * Shifted uses the stable trace in a neutral color.
+ */
+const RECENT_STATS_PULSE_PATHS = {
+  stable: 'M0 8 H19 L21.5 6 L24 10 L26.5 8 H48',
+  slight: 'M0 8 H10 L12.5 4.5 L15 11.5 L17.5 8 H28 L30.5 4.5 L33 11.5 L35.5 8 H48',
+  moderate: 'M0 8 H6 L8 3 L10.5 13 L12.5 8 H19 L21 3 L23.5 13 L25.5 8 H32 L34 3 L36.5 13 L38.5 8 H48',
+  severe: 'M0 8 H3 L5 1 L7 15 L9 8 H13 L15 1 L17 15 L19 8 H23 L25 1 L27 15 L29 8 H33 L35 1 L37 15 L39 8 H43 L44.5 2 L46 14 L48 8'
+};
+
+const RECENT_STATS_VIEW_KEY = 'dashboardRecentStatsView';
+const RECENT_STATS_VIEWS = ['status', 'details'];
+
+function readRecentStatsView() {
+  try {
+    const v = localStorage.getItem(RECENT_STATS_VIEW_KEY);
+    return RECENT_STATS_VIEWS.indexOf(v) >= 0 ? v : 'status';
+  } catch (e) {
+    return 'status';
+  }
 }
 
+function writeRecentStatsView(view) {
+  try {
+    localStorage.setItem(RECENT_STATS_VIEW_KEY, view);
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+/**
+ * Status view tone: severity first, then a neutral "shifted" (change in the uncolored direction), else stable.
+ * 'none' when there is nothing to judge (not enough nights / all natural wakes) and no absolute floor applies.
+ */
+function recentStatsTone(metric) {
+  if (metric.severity) return metric.severity;
+  if (metric.status !== 'ok') return 'none';
+  return metric.shifted ? 'shifted' : 'stable';
+}
+
+function renderRecentStatPulse(tone) {
+  const path = RECENT_STATS_PULSE_PATHS[tone === 'shifted' ? 'stable' : tone];
+  if (!path) return '';
+  return `<svg class="recent-stat__pulse" viewBox="0 0 48 16" aria-hidden="true" focusable="false"><path pathLength="100" d="${path}"/></svg>`;
+}
+
+/** Status view: one word + pulse (pulse at the right edge), or the muted reason there is nothing to judge. */
+function renderRecentStatStatus(metric) {
+  const tone = recentStatsTone(metric);
+  if (tone === 'none') {
+    const reason =
+      metric.status === 'noAlarmCurrent'
+        ? recentStatsT('dashboard.recentStats.allNatural', 'all natural wakes')
+        : metric.status === 'noAlarmPrevious'
+          ? recentStatsT('dashboard.recentStats.allNaturalBefore', 'all natural wakes the week before')
+          : recentStatsT('dashboard.recentStats.notEnough', 'not enough nights yet');
+    return `<span class="recent-stat__status recent-stat__status--none"><span class="recent-stat__reason">${escapeHtmlAttr(reason)}</span></span>`;
+  }
+  const word = RECENT_STATS_STATUS_WORDS[tone];
+  return `<span class="recent-stat__status recent-stat__status--${tone}"><span class="recent-stat__word" data-i18n="${word.key}">${word.en}</span>${renderRecentStatPulse(tone)}</span>`;
+}
+
+/** Details view pill: the change and blended % (no clock times; see docs/math.md § Recent stats). */
 function renderRecentStatPill(metric) {
   let text;
   if (metric.status === 'insufficient') {
@@ -3595,8 +3671,7 @@ function renderRecentStatPill(metric) {
   } else if (metric.status === 'noAlarmPrevious') {
     text = recentStatsT('dashboard.recentStats.allNaturalBefore', 'all natural wakes the week before');
   } else {
-    // Minutes shown = difference of the two rounded averages, so this week's shown value − change = last week's;
-    // the % and color come from the unrounded delta.
+    // Minutes shown = difference of the two rounded averages; the % and color come from the unrounded delta.
     const shownDelta =
       metric.kind === 'clock'
         ? shortestSignedClockDelta(metric.previous, metric.current)
@@ -3617,56 +3692,79 @@ function renderRecentStatPill(metric) {
       });
     }
   }
+  if (metric.absoluteSeverity) {
+    text +=
+      ' · ' +
+      recentStatsT('dashboard.recentStats.underAmount', 'average under {amount}', {
+        amount: formatDuration(ABS_DURATION_FLOORS_BY_SEVERITY[metric.absoluteSeverity])
+      });
+  }
   const sev = metric.severity || 'neutral';
   return `<span class="recent-stat__pill recent-stat__pill--${sev}">${escapeHtmlAttr(text)}</span>`;
 }
 
-function renderRecentStatTile(metric) {
+/** "Less than" minutes behind each absolute short-sleep tier (for the "average under …" note). */
+const ABS_DURATION_FLOORS_BY_SEVERITY = {
+  slight: ABS_DURATION_SLIGHT_LT_MIN,
+  moderate: ABS_DURATION_MODERATE_LT_MIN,
+  severe: ABS_DURATION_SEVERE_LT_MIN
+};
+
+/**
+ * One borderless line per metric: emoji + label left; status word + pulse (or the change pill) right.
+ * The whole line is a button that flips every row between the Status and Change-and-% views.
+ */
+function renderRecentStatRow(metric, tooltip) {
   const label = RECENT_STATS_LABELS[metric.id];
-  let absLine = '';
-  if (metric.absoluteSeverity) {
-    const hours = metric.absoluteSeverity === 'severe' ? 4 : metric.absoluteSeverity === 'moderate' ? 5 : 6;
-    absLine = `<div class="recent-stat__note">${escapeHtmlAttr(
-      recentStatsT('dashboard.recentStats.underHours', 'average under {hours}h', { hours: hours })
-    )}</div>`;
-  }
   return `
-    <div class="recent-stat recent-stat--${metric.id}">
-      <div class="recent-stat__label"><span class="recent-stat__chip" aria-hidden="true"></span><span data-i18n="${label.key}">${label.en}</span></div>
-      <div class="recent-stat__value">${formatRecentStatValue(metric, metric.current)}</div>
-      ${renderRecentStatPill(metric)}
-      ${absLine}
+    <button type="button" class="recent-stat recent-stat--${metric.id}" data-recent-stats-toggle title="${escapeHtmlAttr(tooltip)}">
+      <span class="recent-stat__label"><span class="recent-stat__emoji" aria-hidden="true">${label.emoji}</span><span data-i18n="${label.key}">${label.en}</span></span>
+      <span class="recent-stat__view recent-stat__view--status">${renderRecentStatStatus(metric)}</span>
+      <span class="recent-stat__view recent-stat__view--details">${renderRecentStatPill(metric)}</span>
+    </button>`;
+}
+
+/**
+ * Stability rows for one dashboard chart (docs/math.md § Recent stats). `cmp` is one
+ * computeRecentStatsComparison result shared by every group; ids pick the metrics shown under that chart.
+ */
+function renderRecentStatsRows(cmp, ids) {
+  if (!cmp) return '';
+  const view = readRecentStatsView();
+  const tooltip =
+    recentStatsT(
+      'dashboard.recentStats.caption',
+      'Last {span} days vs the {span} before · equal-weight averages · {current} / {previous} nights logged',
+      { span: cmp.spanDays, current: cmp.currentCount, previous: cmp.previousCount }
+    ) +
+    ' · ' +
+    recentStatsT('dashboard.recentStats.toggleHint', 'Click to switch between status and change');
+  return `
+    <div class="dashboard-recent-stats" data-recent-stats-section data-view="${view}">
+      ${ids
+        .map(function (id) {
+          return renderRecentStatRow(cmp.metrics[id], tooltip);
+        })
+        .join('')}
     </div>`;
 }
 
-/** Dashboard "Recent stats" section (placed between Recent charts and Recent timelines). */
-function renderDashboardRecentStats(days) {
-  const cmp = computeRecentStatsComparison(days);
-  if (!cmp) return '';
-  const m = cmp.metrics;
-  const caption = recentStatsT(
-    'dashboard.recentStats.caption',
-    'Last {span} days vs the {span} before · equal-weight averages · {current} / {previous} nights logged',
-    { span: cmp.spanDays, current: cmp.currentCount, previous: cmp.previousCount }
+/** Row click flips data-view on every stability group in place (both views are rendered); remembered in localStorage. */
+function bindDashboardRecentStatsViewToggle(root, signal) {
+  if (!root) return;
+  root.addEventListener(
+    'click',
+    function (e) {
+      const btn = e.target && e.target.closest ? e.target.closest('[data-recent-stats-toggle]') : null;
+      if (!btn || !root.contains(btn)) return;
+      const view = readRecentStatsView() === 'details' ? 'status' : 'details';
+      writeRecentStatsView(view);
+      root.querySelectorAll('[data-recent-stats-section]').forEach(function (section) {
+        section.setAttribute('data-view', view);
+      });
+    },
+    signal ? { signal: signal } : undefined
   );
-  return `
-    <div class="dashboard-recent-stats-header">
-      <h2 class="dashboard-section-title"><a class="dashboard-section-title__link" href="${restoreMpaHref('tab.stats')}"><span class="dashboard-section-title__emoji" aria-hidden="true">📈</span> <span data-i18n="dashboard.recentStats.title">Recent stats</span></a></h2>
-      <p class="dashboard-recent-stats-caption">${caption
-        .split(' · ')
-        .map(function (part) {
-          return `<span class="dashboard-recent-stats-caption__part">${escapeHtmlAttr(part)}</span>`;
-        })
-        .join(' · ')}</p>
-    </div>
-    <section class="dashboard-recent-stats">
-      <div class="dashboard-recent-stats__grid">
-        ${[m.bed, m.asleep, m.wake, m.totalSleep].map(renderRecentStatTile).join('')}
-      </div>
-      <div class="dashboard-recent-stats__grid dashboard-recent-stats__grid--lags">
-        ${[m.sleepLag, m.wakeLag].map(renderRecentStatTile).join('')}
-      </div>
-    </section>`;
 }
 
 function renderDashboardContent(days) {
@@ -3684,21 +3782,20 @@ function renderDashboardContent(days) {
   const flagMap = buildFlagCountMap(days);
   const latestDataDate = getLatestDataDate(days);
   const calendarBlockOnly = renderCalendarCurrentMonthOnlyBlock(flagMap, latestDataDate);
+  const recentStats = computeRecentStatsComparison(days);
 
   const recentNightsCount = Math.min(3, days.length);
   const recentNightsHtml = recentNightsCount > 0
     ? `
-    <h2 class="dashboard-section-title"><a class="dashboard-section-title__link" href="${restoreMpaHref('tab.timeline')}"><span class="dashboard-section-title__emoji" aria-hidden="true">⏱️</span> Recent timelines</a></h2>
     <section class="dashboard-past-nights">
       <div class="week-days">
-        ${Array.from({ length: recentNightsCount }, (_, i) => renderDay(days[i], days, i, { showTicks: true })).join('')}
+        ${Array.from({ length: recentNightsCount }, (_, i) => renderDay(days[i], days, i, { showTicks: true, dateHref: restoreMpaHref('tab.timeline') })).join('')}
       </div>
     </section>
     `
     : '';
 
   const sevenDaySectionHtml = `
-    <h2 class="dashboard-section-title"><a class="dashboard-section-title__link" href="${restoreMpaHref('tab.charts')}"><span class="dashboard-section-title__emoji" aria-hidden="true">📊</span> Recent charts</a></h2>
     <div class="dashboard-7d-row">
       <div class="dashboard-7d-col">
         <div class="dashboard-7d-time-stack">
@@ -3707,12 +3804,14 @@ function renderDashboardContent(days) {
               <a class="dashboard-7d-subtitle__link" href="${restoreMpaHref('charts.bedAsleepWake')}">Bed &amp; sleep start</a>
             </h3>
             <div class="dashboard-7d-graph-container" id="dashboard-7d-bed-sleep-graph"></div>
+            ${renderRecentStatsRows(recentStats, ['bed', 'asleep', 'sleepLag'])}
           </div>
           <div>
             <h3 class="dashboard-7d-subtitle dashboard-7d-subtitle--skp-wake">
               <a class="dashboard-7d-subtitle__link" href="${restoreMpaHref('charts.bedAsleepWake')}">Wake time</a>
             </h3>
             <div class="dashboard-7d-graph-container" id="dashboard-7d-wake-graph"></div>
+            ${renderRecentStatsRows(recentStats, ['wake', 'wakeLag'])}
           </div>
         </div>
       </div>
@@ -3721,6 +3820,7 @@ function renderDashboardContent(days) {
           <a class="dashboard-7d-subtitle__link" href="${restoreMpaHref('charts.sleepDuration')}">Total sleep time</a>
         </h3>
         <div class="dashboard-7d-graph-container" id="dashboard-7d-duration-graph"></div>
+        ${renderRecentStatsRows(recentStats, ['totalSleep'])}
       </div>
     </div>
   `;
@@ -3737,7 +3837,6 @@ function renderDashboardContent(days) {
         </div>
       </div>
       ${sevenDaySectionHtml}
-      ${renderDashboardRecentStats(days)}
       ${recentNightsHtml}
     </div>
   `;

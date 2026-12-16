@@ -156,7 +156,7 @@ Each night is compared with `getDeviationBaseline(days, i)`: the recent average 
 | 🌅 Wake | |night − baseline|, extended axis | **either way** | blended % |
 | 👁️ WASO | — | any episodes | mild → slight, moderate → moderate, 3+ → severe |
 
-**Absolute duration floor** (`severityFromAbsoluteTotalSleepMinutes`). This applies whatever your average is:
+**Absolute duration floor** (`severityFromAbsoluteTotalSleepMinutes`). This applies whatever your average is. Recent stats applies the same tiers to a week's average total sleep (see [Recent stats](#recent-stats)):
 
 | Total sleep | Severity |
 |---|---|
@@ -178,11 +178,11 @@ Relative and absolute severities combine with `maxSeverity`, the **worse of the 
 
 ## Recent stats
 
-The dashboard section comparing this week with the week before (`computeRecentStatsComparison`, `nightly.js`).
+Week-over-week stability rows comparing this week with the week before (`computeRecentStatsComparison`, `nightly.js`). On the dashboard they sit under the chart they belong to, with no heading of their own: Bed, Asleep and Sleep lag under "Bed & sleep start"; Wake and Snooze under "Wake time"; Total sleep under "Total sleep time". "Recent stats" is the internal name (functions, keys, this section).
 
-**Windows.** The caption reads "Last 7 days vs the 7 before · equal-weight averages · n / n nights logged". The anchor is the newest logged night key (the wake date). The current window is that key and the 6 calendar days before it. The previous window is the 7 calendar days before that. Missing nights just shrink a window. The caption shows the counts.
+**Windows.** Hovering a row shows "Last 7 days vs the 7 before · equal-weight averages · n / n nights logged". The anchor is the newest logged night key (the wake date). The current window is that key and the 6 calendar days before it. The previous window is the 7 calendar days before that. Missing nights just shrink a window. The caption shows the counts.
 
-**Minimum.** A window needs `RECENT_STATS_MIN_NIGHTS` = 4 logged nights. If either window has fewer, the tiles show this week's values (when this week has enough) with a neutral "not enough nights yet".
+**Minimum.** A window needs `RECENT_STATS_MIN_NIGHTS` = 4 logged nights. If either window has fewer, the rows show a neutral "not enough nights yet" (Total sleep still gets the absolute floor when this week has enough nights).
 
 **Averages.** Each window gets an equal-weight `averageSleepNights` mean (not the recent weights). That's why these numbers can differ slightly from Natural and the "usual" lines.
 
@@ -193,17 +193,32 @@ The dashboard section comparing this week with the week before (`computeRecentSt
 | Bed | later | earlier → neutral |
 | Asleep | later | earlier → neutral |
 | Wake | either way | |
-| Total sleep | less | Plus the absolute floor on **this week's** average (< 6h / 5h / 4h), which applies even with no change. The tile then says "average under Nh". |
+| Total sleep | less | Plus the absolute floor on **this week's** average (below), which applies even with no change. |
 | Sleep lag | longer | |
 | Snooze (wake lag) | longer | Alarm nights only. A week with only natural wakes shows "—" / "all natural wakes". |
 
-Severity = `maxSeverity(blended severity if the direction counts, absolute floor)`. Thresholds are the same 5 / 10 / 19 as flags.
+**Absolute floor.** The same tiers as the nightly ⌛ flag (`severityFromAbsoluteTotalSleepMinutes`: < 6h slight, < 5h moderate, < 4h severe), applied to **this week's average** total sleep. It is on by default and applies whether or not the average changed: under 6h reads "Slightly off", under 5h "Unstable", under 4h "Very unstable".
 
-**Display.**
-- Tiles show this week's value and the change only. Last week's value isn't shown; it's this week's minus the change.
-- The pill's minutes are the difference between the two **rounded** averages, so subtracting the change from the shown value gives last week's rounded average exactly.
-- The % is the blended % **rounded down** (`recentStatsDisplayPercent`), so the shown number and the color always agree: "5%" is always at least slight, and "4%" is never colored.
-- Color and severity always come from the unrounded delta.
+Severity = `maxSeverity(blended severity if the direction counts, absolute floor)`. Blended thresholds are the same 5 / 10 / 19 as flags.
+
+**Shifted.** `shifted` is true when the change is in a direction that isn't colored (for example bed 1h earlier, or more sleep) but its blended % would reach slight (≥ 5%). It stays neutral; it only changes the word from "Stable" to "Shifted".
+
+**Display.** One borderless line per metric under its chart: emoji and label on the left (Bed 🛏️, Asleep 😴, Wake 🌅, Total sleep 💤, Sleep lag 🛌, Snooze ⏰), status on the right. No clock times or durations are shown: the averages here are equal-weight over fixed weeks, so they'd disagree slightly with Natural, and the point is the change. Clicking any row switches every row between the two views; the choice is kept in localStorage (`dashboardRecentStatsView`, device-only like the chart-style switches).
+- **Status** (default): a pulse line and one word per row, from the severity:
+
+  | Severity | Word | Pulse |
+  |---|---|---|
+  | none, not shifted | Stable | one small beat, neutral |
+  | none, shifted | Shifted | one small beat, neutral |
+  | slight | Slightly off | 2 beats, slight color |
+  | moderate | Unstable | 3 taller beats, moderate color |
+  | severe | Very unstable | 5 tall beats, severe color |
+
+  The pulse animates faster as severity rises and is still with `prefers-reduced-motion`. A row with nothing to compare shows a muted reason ("not enough nights yet", "all natural wakes") unless the absolute floor applies.
+- **Change and %**: the change pill, e.g. "36m longer · 15%". When the absolute floor applies, Total sleep adds "average under 6h" (or 5h / 4h).
+  - The pill's minutes are the difference between the two **rounded** averages.
+  - The % is the blended % **rounded down** (`recentStatsDisplayPercent`), so the shown number and the color always agree: "5%" is always at least slight, and "4%" is never colored.
+  - Color and severity always come from the unrounded delta.
 
 ---
 
